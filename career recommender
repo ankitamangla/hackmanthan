@@ -1,0 +1,88 @@
+
+import streamlit as st
+import re
+import json
+
+ROLES_DB = [
+    {
+        "role": "Data Scientist",
+        "skills": ["python", "statistics", "machine learning", "sql"],
+        "resources": [
+            {"title": "Kaggle Learn", "url": "https://www.kaggle.com/learn"},
+            {"title": "fast.ai", "url": "https://www.fast.ai/"}
+        ]
+    },
+    {
+        "role": "Full Stack Developer",
+        "skills": ["html", "css", "javascript", "react", "nodejs"],
+        "resources": [
+            {"title": "freeCodeCamp", "url": "https://www.freecodecamp.org/"},
+            {"title": "MDN Web Docs", "url": "https://developer.mozilla.org/"}
+        ]
+    },
+    {
+        "role": "DevOps Engineer",
+        "skills": ["linux", "docker", "kubernetes", "ci/cd"],
+        "resources": [
+            {"title": "Docker Docs", "url": "https://docs.docker.com/"},
+            {"title": "Kubernetes Tutorials", "url": "https://kubernetes.io/docs/tutorials/"}
+        ]
+    }
+]
+
+
+def normalize_text(text):
+    return re.sub(r"[^a-z0-9\s]", " ", text.lower())
+
+def extract_skills(text, all_skills):
+    found = []
+    for s in all_skills:
+        if re.search(r"\b" + re.escape(s) + r"\b", text):
+            found.append(s)
+    return sorted(set(found))
+
+def recommend_roles(user_skills):
+    results = []
+    for role in ROLES_DB:
+        required = role["skills"]
+        matched = [s for s in required if s in user_skills]
+        score = len(matched) / len(required)
+        results.append({"role": role["role"], "score": score, "matched": matched, "missing": [s for s in required if s not in matched], "resources": role["resources"]})
+    return sorted(results, key=lambda x: x["score"], reverse=True)
+
+st.set_page_config(page_title="Career Recommender")
+st.title("🎯 Career Recommender")
+
+uploaded_file = st.file_uploader("Upload your resume/profile (.txt)", type=["txt"])
+text_input = st.text_area("Or paste your resume/profile text here:")
+
+if st.button("Analyze"):
+    if uploaded_file:
+        text = uploaded_file.read().decode("utf-8", errors="ignore")
+    else:
+        text = text_input
+
+    if not text.strip():
+        st.warning("Please upload or paste your text.")
+    else:
+        norm = normalize_text(text)
+        all_skills = sorted({s for role in ROLES_DB for s in role["skills"]})
+        extracted = extract_skills(norm, all_skills)
+
+        st.subheader("Your Skills Detected")
+        st.write(", ".join(extracted) if extracted else "No known skills found.")
+
+        st.subheader("Recommended Roles")
+        recs = recommend_roles(extracted)
+        for r in recs:
+            st.markdown(f"**{r['role']}** — Match {round(r['score']*100)}%")
+            st.write("Matched:", ", ".join(r["matched"]) if r["matched"] else "None")
+            st.write("Missing:", ", ".join(r["missing"]) if r["missing"] else "None")
+            st.write("Resources:")
+            for res in r["resources"]:
+                st.markdown(f"- [{res['title']}]({res['url']})")
+            st.markdown("---")
+
+        # Export JSON
+        export = {"skills": extracted, "recommendations": recs}
+        st.download_button("Download JSON", json.dumps(export, indent=2), "career_recommendation.json", "application/json")
